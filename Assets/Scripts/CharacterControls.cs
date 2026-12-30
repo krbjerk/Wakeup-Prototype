@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 public class CharacterControls : MonoBehaviour
 {
@@ -19,8 +20,6 @@ public class CharacterControls : MonoBehaviour
     public PlayerState currentState = PlayerState.Idle;
     private bool AimingBool = false;
     private bool CrouchBool = false;
-
-    public Light RedLight;
 
     public Camera CameraView;
 
@@ -54,9 +53,11 @@ public class CharacterControls : MonoBehaviour
         public float WalkingAnimationSpeed;
         public AudioClip JumpSound;
         public Vector3 StartMove;
-        public GameObject MovementRing;
+        public ParticleSystem MovementRing;
+        public GameObject RingPos;
     }
     public MovementClass Movement;
+    private int lastDisplayedAP = -1;
 
     [System.Serializable]
     public class CollitionClass
@@ -77,15 +78,18 @@ public class CharacterControls : MonoBehaviour
         public int AP;
         public ParticleSystem GunTrail;
         public AudioClip GunSound;
+        public AudioClip GunSoundCock;
+        public AudioClip GunClick;
         public float GunVolume;
         
     }
     public Gun CurrentGun;
     
     private Quaternion GunRotation;
-    
+    private Entities currentTarget;
 
     [SerializeField] private LayerMask GroundLayer;
+
     void Awake()
     {
         InputActions = new Inputs();
@@ -259,7 +263,7 @@ void MoveWithCollision(Vector3 motion)
 
     void Shoot()
     {
-        if(currentState == PlayerState.Aim && PlayerSheet.PlayerStats.currentAP >= CurrentGun.AP)
+        if(currentState == PlayerState.Aim && PlayerSheet.PlayerStats.currentAP >= CurrentGun.AP && AimedObject != null)
         {
             
             if (AimedObject.TryGetComponent<Entities>(out Entities Entity))
@@ -271,6 +275,9 @@ void MoveWithCollision(Vector3 motion)
                 UI.UseAP(CurrentGun.AP);
 
             }
+        } else if(currentState == PlayerState.Aim && PlayerSheet.PlayerStats.currentAP < CurrentGun.AP)
+        {
+            CharacterAudioSource.PlayOneShot(CurrentGun.GunClick, CurrentGun.GunVolume);
         }
     }
 
@@ -283,6 +290,7 @@ void MoveWithCollision(Vector3 motion)
 
 void UpdateAim()
 {
+    Entities newTarget = null;
     
     Ray ray = CameraView.ScreenPointToRay(Mouse.current.position.ReadValue());
     
@@ -313,10 +321,19 @@ void UpdateAim()
         AimArmObject.transform.rotation = Quaternion.Slerp(AimArmObject.transform.rotation, FullAimingRotation, Movement.AimingRotationSpeed * Time.deltaTime*0.8f);
         
         AimedObject = hit.collider.gameObject;
-        UI.ShowObject(AimedObject);
+        newTarget = hit.collider.GetComponentInParent<Entities>();
+
         DoGroundCheck();
         CalculateVerticalMotion();
-    }
+    } else{
+            AimedObject = null;
+        }
+    if (newTarget == currentTarget) return;
+
+    if (currentTarget != null) currentTarget.SetHPBarVisible(false);
+    if (newTarget != null) newTarget.SetHPBarVisible(true);
+
+    currentTarget = newTarget;
 }
     float NormalizeAngle(float angle)
 
@@ -367,10 +384,11 @@ void UpdateAim()
     {
         if (AimingBool)
         {
+            CharacterAudioSource.PlayOneShot(CurrentGun.GunSoundCock, CurrentGun.GunVolume);
             AimSpot.SetActive(true);
             animator.SetBool("AimingAnimation", true);
             ParticleSystem Ring = Movement.MovementRing.GetComponent<ParticleSystem>();
-            Ring.Stop();
+            //Ring.Stop();
         } else
         {
             AimArmObject.transform.localRotation = GunRotation;
@@ -385,18 +403,19 @@ void UpdateAim()
     {
         PlayerSheet.PlayerStats.MovementMax = PlayerSheet.PlayerStats.currentAP * PlayerSheet.PlayerStats.MovementperAP + PlayerSheet.PlayerStats.MovementperAP;
         Movement.StartMove = transform.position;
-        ParticleSystem Ring = Movement.MovementRing.GetComponent<ParticleSystem>();
+        ParticleSystem Ring = Movement.MovementRing;
         var shape = Ring.shape;
         shape.radius = PlayerSheet.PlayerStats.MovementMax*1.1f;
         var emission = Ring.emission;
-        emission.rateOverTime = 400 * PlayerSheet.PlayerStats.MovementMax/8;
-        Vector3 pos = Movement.MovementRing.transform.position;
+        emission.rateOverTime = 300 * PlayerSheet.PlayerStats.MovementMax/8;
+        Vector3 pos = Movement.RingPos.transform.position;
         pos = transform.position;
         pos.y = -2;
         Movement.MovementRing.transform.position = pos;
+        Ring.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        Ring.Play();
     }
 
-    private int lastDisplayedAP = -1;
 
     public void UpdateMovementAP()
     {

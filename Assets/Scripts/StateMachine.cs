@@ -31,22 +31,18 @@ public class StateMachine : MonoBehaviour
         uiScript = FindFirstObjectByType<UIScript>();
         uiScript.UseAP(-PlayerSheet.PlayerStats.APRegen);
         PlayerController.enabled = true;
-        ParticleSystem Ring = PlayerController.Movement.MovementRing.GetComponent<ParticleSystem>();
-        Ring.Play();
         PlayerController.UpdateMovementRing();
         CurrentState = State.PlayerTurn;
     }
 
     public void PlayerTurnEnd()
     {
-        PlayerController.Movement.MovementRing.GetComponent<ParticleSystem>().Stop();
+        PlayerController.Movement.MovementRing.Stop();
         PlayerController.animator.SetBool("WalkingAnimation", false);
         PlayerController.Movement.Speed = 0;
         PlayerController.enabled = false;
         CurrentState = State.EnemyTurnStart;
         EnemyTurnStart();
-
-
     }
 
     public void EnemyTurnStart()
@@ -57,7 +53,7 @@ public class StateMachine : MonoBehaviour
 
     System.Collections.IEnumerator EnemyTurn()
     {
-        yield return new WaitForSeconds(2f);
+        yield return new WaitForSeconds(0.7f);
         CurrentState = State.EnemyTurnEnd;
         PlayerTurnStart();
     }
